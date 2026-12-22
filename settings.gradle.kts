@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Xd Ai Studio Build Server"
+rootProject.name = "Apkforge Workflow Fix"
 include(":app")

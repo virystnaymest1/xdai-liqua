@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.xdaistudio.xdaistudiobuildserver"
+    namespace = "com.xdaistudio.apkforgeworkflowfix"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.xdaistudio.xdaistudiobuildserver"
+        applicationId = "com.xdaistudio.apkforgeworkflowfix"
         minSdk = 24
         targetSdk = 35
         versionCode = 1

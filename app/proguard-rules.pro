@@ -1,1 +1,1 @@
-# ProGuard rules for Xd Ai Studio Build Server
+# ProGuard rules for Apkforge Workflow Fix

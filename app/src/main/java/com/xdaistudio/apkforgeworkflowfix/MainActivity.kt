@@ -1,4 +1,4 @@
-package com.xdaistudio.xdaistudiobuildserver
+package com.xdaistudio.apkforgeworkflowfix
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
             settings.builtInZoomControls = false
             settings.displayZoomControls = false
             settings.allowFileAccess = true
-            settings.geolocationEnabled = true
+            settings.geolocationEnabled = false
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -192,7 +192,7 @@ class MainActivity : AppCompatActivity() {
                     origin: String?,
                     callback: GeolocationPermissions.Callback?
                 ) {
-                    callback?.invoke(origin, true, false)
+                    callback?.invoke(origin, false, false)
                 }
 
                 override fun onPermissionRequest(request: PermissionRequest?) {
@@ -279,7 +279,7 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 setBackgroundColor(Color.parseColor("#0B111E"))
                 addView(TextView(this@MainActivity).apply {
-                    text = "Xd Ai Studio Build Server"
+                    text = "Apkforge Workflow Fix"
                     textSize = 26f
                     setTextColor(Color.WHITE)
                     gravity = Gravity.CENTER
@@ -299,7 +299,7 @@ class MainActivity : AppCompatActivity() {
                 splashView?.animate()?.alpha(0f)?.setDuration(250)?.withEndAction {
                     splashView?.visibility = View.GONE
                 }?.start()
-            }, 2000)
+            }, 1200)
         }
 
         setContentView(container)
@@ -373,10 +373,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestConfiguredPermissions() {
         val toRequest = mutableListOf<String>()
-        if (true) toRequest += Manifest.permission.ACCESS_FINE_LOCATION
+        if (false) toRequest += Manifest.permission.ACCESS_FINE_LOCATION
         if (false) toRequest += Manifest.permission.CAMERA
         if (false) toRequest += Manifest.permission.RECORD_AUDIO
-        if (true && android.os.Build.VERSION.SDK_INT >= 33) {
+        if (false && android.os.Build.VERSION.SDK_INT >= 33) {
             toRequest += Manifest.permission.POST_NOTIFICATIONS
         }
         val missing = toRequest.filter {
