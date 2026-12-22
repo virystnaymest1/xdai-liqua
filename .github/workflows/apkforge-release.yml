@@ -54,10 +54,23 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build release APK
+        shell: bash
         run: |
           set -euo pipefail
-          gradle assembleRelease --no-daemon --no-parallel --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt ${attempt}/3"
+            if gradle assembleRelease --no-daemon --no-parallel --max-workers=2 \
+              --stacktrace \
+              -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed. Waiting before retry..."
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "::error::Gradle build failed after 3 attempts."
+          exit 1
 
       - name: Collect and verify APK
         shell: bash
