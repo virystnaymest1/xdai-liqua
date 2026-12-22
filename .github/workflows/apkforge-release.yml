@@ -10,156 +10,66 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-
     env:
       KS_ALIAS: upload
 
     steps:
-      - name: Checkout Source
+      - name: Checkout source
         uses: actions/checkout@v5
 
-      - name: Set up JDK 21
+      - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK & Build Tools
-        shell: bash
+      - name: Install Android SDK packages
         run: |
-          set -e
-
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
-
-          yes | sdkmanager --sdk_root="$SDK_DIR" --licenses >/dev/null || true
-
-          sdkmanager --sdk_root="$SDK_DIR" \
-            "platforms;android-36" \
-            "platforms;android-35" \
-            "build-tools;36.0.0" \
-            "platform-tools"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
 
-      - name: Generate Ephemeral Release Keystore
+      - name: Generate temporary release keystore
         shell: bash
         run: |
-          set -e
-
-          mkdir -p "$GITHUB_WORKSPACE/app"
-
-          echo "::warning::A temporary signing key is generated for this run. Different builds will have different signing identities."
-
-          AUTO_PASS="$(openssl rand -hex 24)"
-          echo "::add-mask::$AUTO_PASS"
-
+          set -euo pipefail
+          PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$PASS"
           keytool -genkeypair -v \
             -keystore "$GITHUB_WORKSPACE/app/release-keystore.jks" \
-            -alias "$KS_ALIAS" \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass "$AUTO_PASS" \
-            -keypass "$AUTO_PASS" \
-            -dname "CN=XDAIStudio, OU=Mobile, O=XDAIStudio, L=Cloud, ST=Cloud, C=US"
+            -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" \
+            -dname "CN=Liqua, OU=Android, O=XDAIStudio, L=Cloud, ST=Cloud, C=US"
+          {
+            echo "KEYSTORE_PASSWORD=$PASS"
+            echo "KEY_PASSWORD=$PASS"
+            echo "KEY_ALIAS=$KS_ALIAS"
+          } >> "$GITHUB_ENV"
 
-          echo "KEYSTORE_PASSWORD=$AUTO_PASS" >> "$GITHUB_ENV"
-          echo "KEY_PASSWORD=$AUTO_PASS" >> "$GITHUB_ENV"
-          echo "KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
-          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/app/release-keystore.jks" >> "$GITHUB_ENV"
-
-      - name: Build Android Package
-        shell: bash
-        env:
-          JAVA_TOOL_OPTIONS: "-Djava.awt.headless=true"
+      - name: Build release APK
         run: |
-          set -e
+          set -euo pipefail
+          gradle assembleRelease --no-daemon --no-parallel --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
 
-          cd "$GITHUB_WORKSPACE"
-
-          echo "Searching for Gradle Wrapper..."
-
-          GRADLEW="$(find . -type f -name gradlew \
-            -not -path "*/.gradle/*" \
-            -not -path "*/build/*" | sort | head -n 1)"
-
-          if [ -z "$GRADLEW" ]; then
-            echo "::error::Gradle Wrapper (gradlew) was not found."
-            echo "Repository contents:"
-            ls -la
-            exit 1
-          fi
-
-          PROJECT_DIR="$(dirname "$GRADLEW")"
-
-          echo "Found Gradle Wrapper: $GRADLEW"
-          echo "Project directory: $PROJECT_DIR"
-
-          cd "$PROJECT_DIR"
-
-          chmod +x ./gradlew
-
-          ./gradlew assembleRelease \
-            --no-daemon \
-            --no-parallel \
-            --max-workers=2 \
-            --no-configuration-cache \
-            -Dkotlin.compiler.execution.strategy=in-process \
-            -Pksp.incremental=false \
-            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Djava.awt.headless=true -Dfile.encoding=UTF-8" \
-            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
-
-      - name: Collect & Verify Signed Artifacts
+      - name: Collect and verify APK
         shell: bash
         run: |
-          set -e
-
-          cd "$GITHUB_WORKSPACE"
-
+          set -euo pipefail
           mkdir -p release-dist
-
-          find . -type f \
-            -path "*/build/outputs/apk/*" \
-            -name "*.apk" \
-            ! -path "*/androidTest/*" \
-            ! -iname "*androidTest*" \
-            -exec cp {} release-dist/ \;
-
-          find . -type f \
-            -path "*/build/outputs/bundle/*" \
-            -name "*.aab" \
-            -exec cp {} release-dist/ \;
-
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
-
-          APKSIGNER="$(find "$SDK_DIR/build-tools" \
-            -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)"
-
-          if ! compgen -G "release-dist/*.apk" > /dev/null; then
-            echo "::error::No APK artifact was produced."
-            exit 1
-          fi
-
-          if [ -n "$APKSIGNER" ]; then
-            for apk in release-dist/*.apk; do
-              [ -f "$apk" ] || continue
-              echo "Verifying $apk"
-              "$APKSIGNER" verify --verbose "$apk"
-            done
-          else
-            echo "::warning::apksigner not found; skipping verification."
-          fi
-
-          echo "Build artifacts:"
+          find app/build/outputs/apk -type f -name '*.apk' -exec cp {} release-dist/ \;
+          test -n "$(find release-dist -maxdepth 1 -name '*.apk' -print -quit)"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          for apk in release-dist/*.apk; do
+            "$APKSIGNER" verify --verbose "$apk"
+          done
           ls -lh release-dist/
 
       - name: Publish GitHub Release
@@ -168,11 +78,8 @@ jobs:
           tag_name: "v1.0.0-b${{ github.run_number }}"
           name: "Liqua 1.0.0 (Build #${{ github.run_number }})"
           body: |
-            Automated Android build generated by XD AI Studio.
+            Automated Android release build.
 
-            - Package: os.liqua.launcher
-            - Target: Release APK
-            - Signing: Temporary auto-generated keystore
-
-          files: |
-            release-dist/*
+            - Application ID: com.xdaistudio.apkforgeworkflowfix
+            - Signing: temporary CI-generated keystore
+          files: release-dist/*.apk
